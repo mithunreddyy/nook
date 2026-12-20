@@ -1,116 +1,75 @@
-# nook
+# Nook
 
-Automatic tiling for macOS. Open a window and it gets a place; close one and the rest fill the space. Nook lives in the menu bar and follows one rule: **each new window takes half of the newest space.**
+Nook is a menu bar window manager for macOS. It tiles windows as you open them and fills the space they leave when you close them. Each display and Space can keep its own layout. When you need a window that’s out of sight, search by app or title, or browse a horizontal strip of live previews.
 
-```
-1 window            2 windows           3 windows           4 windows
-┌───────────────┐   ┌───────┬───────┐   ┌───────┬───────┐   ┌───────┬───────┐
-│               │   │       │       │   │       │   2   │   │   1   │   2   │
-│       1       │   │   1   │   2   │   │   1   ├───────┤   ├───────┼───────┤
-│               │   │       │       │   │       │   3   │   │   4   │   3   │
-└───────────────┘   └───────┴───────┘   └───────┴───────┘   └───────┴───────┘
-```
-
-Requires macOS 15 or later on an Apple silicon or Intel Mac (`scripts/bundle.sh` builds one app for both), and Accessibility access (System Settings → Privacy & Security → Accessibility).
+[Watch the Nook demo](promo/nook-promo.mp4)
 
 ## Build and run
 
-Only the Command Line Tools are needed; Xcode isn't.
+Nook requires macOS 15 or later and supports Apple silicon and Intel. You can build the universal app with the Xcode Command Line Tools.
 
 ```sh
-scripts/bundle.sh --open        # build build/Nook.app and launch it
-scripts/bundle.sh --install     # copy to /Applications as well
-scripts/test.sh                 # layout and stack tests
+scripts/bundle.sh --open             # Build and launch build/Nook.app
+scripts/bundle.sh --install --open   # Install and launch /Applications/Nook.app
 ```
 
-macOS ties the Accessibility grant to the app's code signature. An ad-hoc signature changes on every build, so macOS asks again after each rebuild. To avoid that, sign with a stable identity:
+On first launch, grant **Accessibility** access in **System Settings → Privacy & Security → Accessibility** so Nook can move, resize, and focus windows. If another window manager or macOS edge tiling is also moving your windows, check **Nook Settings → General** for setup conflicts.
+
+For repeated local builds, supply a stable signing identity to keep the Accessibility grant across rebuilds.
 
 ```sh
-NOOK_SIGN_IDENTITY="Apple Development: you@example.com (TEAMID)" scripts/bundle.sh --install
+NOOK_SIGN_IDENTITY="Apple Development: you@example.com (TEAMID)" scripts/bundle.sh --install --open
 ```
 
-If Nook stays at "Needs Accessibility access" after you've switched it on, an older build's entry is in the way. Remove every Nook row from the Accessibility list, or run `tccutil reset Accessibility dev.mithun.nook`, then open Nook again.
+If Nook still shows **Needs Accessibility access** after you enable it, choose **Re-add Nook** in **Settings → General**, then grant access to the current build.
 
-## Features
+## Find and switch windows
 
-| | |
-|---|---|
-| **Layouts** | Grid (the fold), Columns, Rows, Side. Ultrawide (≥ 2:1) and vertical screens get their own versions. Main window size: Half, 60% or Two-thirds. |
-| **Per screen, per Space** | Each screen keeps its own layout, window count (1–4, or 5 in Side on ultrawide or vertical), sizes and order. |
-| **Stacks** | More windows than tiles stack in the tile you're working in. Native tabs (Terminal, Ghostty) share their window's tile. ⌃⌥⌘ + arrow stacks the active window onto its neighbour, up to 5 to a tile. |
-| **Split or tabbed stacks** | ⌃⌥T switches a stack between tabs (one window shows) and split (every window shows, one above the other, like a terminal above its logs). In a split stack, ⌃⌥⇧ ↑↓ moves between rows, ⌃⌥ ↑↓ moves the window up or down, ⌃⌥⇧ = / - changes its height, ⌃⌥E evens the heights, and dragging the line between two rows resizes both. ⌃⌥O takes a window back out. |
-| **Widths** | ⌃⌥W steps the active window through 25, 33, 50, 66 and 75% of the screen. Sizes stay when windows open and close. |
-| **Pins** | ⌃⌥⇧P keeps a window in its place: new and closed windows go around it, and swaps leave it alone. Press again to unpin. |
-| **Swipe** | Hold ⌃⌥ and swipe with two fingers to move to the window that way. Without the keys, apps scroll as usual. |
-| **Rearranging** | ⌘-drag to swap, ⌥⌘-drag to stack, drag onto another screen to move. ⌃⌥ + arrow swaps, and crosses screens at the edge. |
-| **Resizing** | Drag the edge between two windows and the neighbours follow live. Sizes belong to positions and survive swaps, opens and closes. |
-| **Apps that won't shrink** | Nook learns an app's minimum size (asking twice before trusting it), moves split lines to fit it, and floats the window, with a "Needs more room" card, when it can't fit. |
-| **Focus mode** | One window fills the screen; the others stay put underneath. |
-| **No peek** | Dims and blurs everything except the window you're in. |
-| **Clean Space** | The active window on a plain background, for sharing or presenting. |
-| **Horizontal window browser** | Hold ⌃⌥⇧ and swipe sideways once, or press ⌃⌥S then →. Scroll sideways over the previews or use ← → to browse. The strip snaps to the nearest window and respects Reduce Motion. Type to filter, ↓ to show just the selected app, ↑ for all apps. Click or press Return to focus, Esc to cancel. With a custom prefix, add ⇧ (⌘ for ⌃⇧). |
-| **Window search** | ⌃⌥S, type a few letters of an app or window title, press Return. Finds minimized windows and hidden apps too. Titles are read only while it's open. |
-| **Tab View and overview** | ⌥⇥ shows every window, screen by screen, where it sits. Arrows move between them spatially. ⌃⌥⇧O opens the same view without holding a key, until you pick a window or press Esc. |
-| **Quick actions** | Rest on the grip above the active window for Primary, Focus, Next screen and Float. Stacks show chips you can click, scroll, close or drag to another tile. |
-| **Highlight** | A border on the active window or on all windows, or a glow. Drawn in the gaps, never over window content. |
-| **Floating** | Float one window (⌃⌥F), exclude whole apps, or tell Nook to always float a dialog by its title's first two words (⌃⌥⇧F). |
-| **Hover focus** | Optional focus-follows-mouse that doesn't steal focus while you type or drag. |
-| **Stage Manager** | Nook pauses while Stage Manager is on. |
-| **Setup check** | Settings → General lists other window managers that are running (Rectangle, Magnet, Amethyst, AeroSpace, yabai and more) and macOS edge tiling, with a button to the right System Settings page. |
-| **Clean quit** | When Nook quits, each tiled window goes back to where it was before Nook moved it. Windows you floated stay where you put them. |
-| **Where new windows open** | At the end (the fold), next to the active window, or as the main window. Each app can have its own choice and its own width (Settings → Apps). |
-| **Session restore** | Window order and stacks on each screen come back after a restart or log-out. Windows are matched by app and a fingerprint of their title; titles themselves are never stored. |
-| **Workspaces** | Save the windows on every screen under a name, and load them again later (Settings → Workspaces). Loading opens apps that aren't running. Each workspace can have its own shortcut, and can be exported to JSON. |
-| **Back after sleep** | After sleep, a screen lock or a display reconnecting, windows go back to their places, and back to the display they came from. |
-| **Window bar** | An optional row of app icons for each screen, at the top or bottom, always or while you hold the shortcut keys. Click to go to a window; drag onto another to swap them. |
-| **Menu bar position** | Optional “2 of 3” beside the menu bar icon. |
-| **Keep window heights** | Optional: a window shorter than its tile keeps its own height. |
-| **Your own shortcuts** | Change any shortcut in Settings → Keyboard, give any action a second one, or add keys to actions with none (layouts, pause, workspaces). |
-| **Restart if stuck** | Optional: Nook opens again if it stops answering or ends by accident. |
-| **Updates** | Optional daily check of GitHub for a newer version, or Check Now in Settings → General. |
-| **Guided tour** | The tour ends with a list of shortcuts that tick off as you try them. |
-| **Activity** | Windows placed this week, keyboard vs mouse, and time saved. Counts only: never titles or app names. |
+- **Window Search.** Press **⌃⌥S** and type an app name or part of a window title. Use **↑ / ↓** to select a result and **Return** to open it. Search includes minimized windows and windows from hidden apps, and selecting one brings it back.
+- **Horizontal browser.** Press **⌃⌥S**, then **→**. With **Swipe to move between windows** enabled in **Settings → Shortcuts**, you can also hold **⌃⌥⇧** and swipe sideways with two fingers. Release the keys and scroll sideways over the cards, or use **← / →**. The strip snaps to the nearest card and respects Reduce Motion.
+- **Filter the browser.** Type to narrow the results. Press **↓** to show windows from the selected app and **↑** to search across apps again. Click a card or press **Return** to open it. Press **Esc** to close the browser.
+- **Live previews.** Choose **Enable live previews** in the browser and grant Screen Recording access. Reopen Nook if macOS asks you to. Visible cards can stream at up to 15 frames per second. Minimized, hidden, and unavailable windows show app icons. With Screen Recording disabled, every card uses an app icon.
+- **Tab View and Overview.** Use **⌥⇥** for a spatial view of your windows across displays. Press **⌃⌥⇧O** to keep the overview open until you choose a window or press **Esc**.
+- **Window Bar.** In **Settings → Layout**, show a row of app icons at the top or bottom of each display, either always or while holding the shortcut keys. Click an icon to focus that tile’s window, or drag it onto another icon to swap the tiles.
 
-Added beyond the original brief:
+## Arrange your windows
 
-- **Cycle layouts** with ⌃⌥L, and **move to the next screen** with ⌃⌥N.
-- **Separate outer margin** from the gap between windows.
-- **Move pointer with keyboard focus**, so the cursor follows the window you activate from the keyboard.
-- **Scripting**: every action is a `nook://` URL, and a bundled `nook` CLI wraps them, including `nook workspace save|load <name>`, `nook workspace export <name> <file>` / `import <file>`, `nook focus-app Safari` (also `nook://focus?app=Safari`), and `nook notify success|failure`, which flags the terminal window a long job ran in: `npm test && nook notify success || nook notify failure`.
-- **Config as JSON**: export and import your settings (Settings → Advanced) to keep them in dotfiles.
-- **Shortcut conflict detection**: keys already taken by another app are dimmed, and keys macOS reserves are marked "left to macOS".
+- **Layouts.** Choose Grid, Columns, Rows, or Side. Grid starts by splitting the screen in half, then divides the newest space as windows arrive. Layouts adapt to ultrawide and portrait displays. Set the main window to half, 60%, or two-thirds of the available space.
+- **Tiles and stacks.** Set a limit of one to four tiles per display, or up to five in Side on ultrawide or portrait displays. Extra windows can stack in a tile. Use tabs to show one at a time, or split the tile vertically to show the stack together. Drag the divider between rows to resize them.
+- **Move and resize.** Use **⌘-drag** to swap windows or **⌥⌘-drag** to stack them. Drag a window to another display to move it there. Drag a shared edge to resize neighboring tiles together. Pin a window to keep its place when the layout reflows.
+- **App rules and floating.** Choose where new windows open and set width or placement preferences per app. Float individual windows, exclude whole apps, or set a rule for matching dialogs. Nook adjusts splits to accommodate minimum window sizes and floats windows that need more room.
+- **Focus tools.** Hover over the grip above the active window for quick actions. Choose a border or glow to highlight windows. Focus mode expands a single window, No Peek dims and blurs its surroundings, and Clean Space puts it on a plain background for presenting.
+- **Restore and workspaces.** Nook restores window order and stacks after a restart and repositions windows after display reconnects. Use **Settings → Workspaces** to save a named arrangement across displays, assign a shortcut, or export it as JSON. Loading a workspace opens any apps it needs.
 
-## Keyboard
+Nook pauses when Stage Manager is active. When you quit Nook, tiled windows return to their original positions. Floated windows stay where you placed them.
 
-The ⌃⌥ prefix can be switched to ⌥⌘ or ⌃⇧ in Settings → Keyboard.
+## Default shortcuts
 
-| Keys | Action |
-|---|---|
-| ⌃⌥ ← → ↑ ↓ | Swap with the neighbour; past the edge, move to the next screen |
-| ⌃⌥⇧ ← → ↑ ↓ | Activate the neighbour; past the edge, the nearest window on the next screen |
-| ⌃⌥ 1 … 5 | Activate window 1 to 5 on this screen (1 is primary) |
-| ⌃⌥ S | Search windows |
-| ⌃⌥⇧ O | Overview of every window |
-| ⌃⌥⌘ ← → ↑ ↓ | Stack onto the neighbour |
-| ⌃⌥ T / ⌃⌥ O | Split or tabbed stack / take out of the stack |
-| ⌃⌥⇧ = / - , ⌃⌥ E | Taller / shorter in a split stack, even heights |
-| ⌃⌥ W | Cycle width |
-| ⌃⌥⇧ P | Pin or unpin |
-| ⌃⌥ ↩ | Make the active window primary |
-| ⌃⌥ ] / [ | Activate the next / previous window |
-| ⌃⌥ \` / ⌃⌥⇧ \` | Next / previous window in this tile's stack |
-| ⌥ ⇥ / ⌥⇧ ⇥ | Tab View |
-| ⌃⌥ = / - / 0 | Grow / shrink / reset sizes on this screen |
-| ⌃⌥ F / ⌃⌥⇧ F | Float or tile / always float windows like this one |
-| ⌃⌥ Z | Focus mode |
-| ⌃⌥ D | No peek mode |
-| ⌃⌥ P | Clean Space |
-| ⌃⌥ R | Retile |
-| ⌃⌥ L | Cycle this screen's layout |
-| ⌃⌥ N | Move to the next screen |
-| ⌃⌥⌘ 1–5 | Windows on this screen |
+The default prefix is **⌃⌥** (Control–Option). In **Settings → Shortcuts**, you can switch to **⌥⌘** or **⌃⇧**, assign a second binding, and see conflicts. For the browser gesture, add **⇧** to the prefix, or add **⌘** if you use **⌃⇧**.
+
+| Shortcut | Action |
+| --- | --- |
+| ⌃⌥S, then ← or → | Open Window Search and switch to the horizontal browser |
+| ⌃⌥⇧ + arrow | Focus in that direction, including across displays |
+| ⌃⌥ + arrow | Swap with the adjacent window, or move across displays at the edge |
+| ⌃⌥ + 1–5 | Focus a numbered tile on this display |
+| ⌃⌥⌘ + 1–5 | Set the tile limit for this display |
+| ⌃⌥⌘ + arrow | Stack the active window onto its neighbor |
+| ⌃⌥T / ⌃⌥O | Toggle split or tabbed stack / take the window out of its stack |
+| ⌃⌥⇧= / ⌃⌥⇧- / ⌃⌥E | Make the active stack row taller / shorter / even out row heights |
+| ⌃⌥W / ⌃⌥⇧P / ⌃⌥Return | Cycle width / toggle pin / make primary |
+| ⌃⌥] / ⌃⌥[ | Focus the next / previous window |
+| ⌃⌥ + backtick / ⌃⌥⇧ + backtick | Focus the next / previous window in the active stack |
+| ⌥⇥ / ⌥⇧⇥ | Open Tab View, cycling forward / backward |
+| ⌃⌥⇧O | Open Overview |
+| ⌃⌥= / ⌃⌥- / ⌃⌥0 | Grow / shrink / reset tile sizes |
+| ⌃⌥F / ⌃⌥⇧F | Toggle floating / always float matching windows |
+| ⌃⌥Z / ⌃⌥D / ⌃⌥P | Focus mode / No Peek / Clean Space |
+| ⌃⌥R / ⌃⌥L / ⌃⌥N | Retile / cycle layout / move the active window to the next display |
 
 ## Scripting
+
+With Nook installed, use `nook://` URLs from scripts or launchers.
 
 ```sh
 open -g nook://layout/side
@@ -118,41 +77,28 @@ open -g nook://count/2
 open -g nook://swap/left
 ```
 
-Or link the CLI (Settings → Advanced copies this command):
+**Settings → Advanced** provides the command to link the bundled `nook` CLI. That page also lets you import and export your settings as JSON.
 
 ```sh
-sudo ln -sf /Applications/Nook.app/Contents/Resources/nook /usr/local/bin/nook
-nook layout columns
-nook retile
+nook --help
+nook focus-app Safari
+nook workspace save "Writing"
+nook workspace load "Writing"
+nook workspace export "Writing" writing.json
 ```
 
-Verbs: `retile toggle primary next previous stack-next stack-previous grow shrink reset float focus nopeek cleanspace next-screen cycle-layout tabview settings`, plus `swap/<left|right|up|down>`, `layout/<grid|columns|rows|side>` and `count/<1-5>`.
+Use `nook notify success` or `nook notify failure` to flag the terminal window that ran a long job.
 
-## Architecture
+## Permissions, privacy, and updates
 
-```
-Sources/
-  NookKit/                 pure model, no AppKit, unit tested
-    Layout.swift           layouts as split trees, per screen shape
-    Solver.swift           lays a tree into a rect: gaps, weights, minimum sizes, edge moves
-    ScreenModel.swift      ordered tiles, stacks, overflow, swaps
-  Nook/
-    System/                Accessibility helpers, displays and Spaces, the per-app AX observer
-    Engine/                state, event handling, layout application, commands
-    Input/                 Carbon hotkeys, global mouse handling (drag, resize, hover)
-    Model/                 preferences and persistence
-    UI/                    menu bar panel, overlays (borders, shades, grips, Tab View, cards), settings, tour
-Tests/NookKitTests/        layout, solver, resize and stack behaviour
-```
+Accessibility gives Nook the window positions, sizes, app names, and titles it needs for tiling, search, and window rules. Nook stores title fingerprints for session restore and keeps window titles in memory. Preview frames stay in memory and are captured only while their cards are visible in the horizontal browser.
 
-The engine keeps one `ScreenModel` per screen per Space, keyed by display UUID and Space ID. Every change (a window opens, a drag ends, a setting changes) marks screens dirty. Each dirty screen is planned once (`Solver` turns its split tree into frames), and only windows whose frames differ get moved.
+**Settings → General** offers an optional daily update check against GitHub and a **Check Now** button.
 
-Private APIs: `_AXUIElementGetWindow` (AX element → window ID), `CGSManagedDisplayGetCurrentSpace` (current Space), and `_SLPSSetFrontProcessWithOptions` (reliable activation, looked up at runtime). yabai, AeroSpace, AltTab and Rectangle rely on the same calls. This is also why Nook can't be sandboxed or sold on the Mac App Store.
+## Development
 
-`Nook --snapshot <dir>` renders the panel, every settings page and every tour step to PNGs in light and dark, for design review without screen-recording access.
+- [Sources/NookKit](Sources/NookKit) contains the layout trees, sizing solver, tile and stack model, and search ranking.
+- [Sources/Nook](Sources/Nook) contains the tiling engine, macOS window tracking, input handling, and app UI. The engine tracks one layout model per display and Space, and moves windows whose planned frames have changed.
+- [Tests/NookKitTests](Tests/NookKitTests) covers layouts, resizing, stacks, and window search. Run it with `scripts/test.sh`.
 
-## Privacy
-
-Nook reads window positions, sizes and owning apps, and moves and resizes windows. It reads titles for matching rules, search and window labels and never stores them.
-
-Choose **Enable live previews** in the horizontal browser to grant optional Screen Recording access. If macOS requests a restart, reopen Nook. With access, Nook uses ScreenCaptureKit for visible window cards while browsing. Frames stay in memory and are never saved or sent anywhere. Hidden, minimized and unavailable windows use app icons. Without access, all cards use icons.
+Nook uses private macOS APIs to map Accessibility elements to windows, identify the active Space on each display, and activate windows. For UI review, run `build/Nook.app/Contents/MacOS/Nook --snapshot <directory>` to render the menu panel, settings pages, and tour steps in light and dark.
