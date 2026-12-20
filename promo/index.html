@@ -1,0 +1,443 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Nook promo</title>
+<style>
+  @font-face { font-family: "InterV"; src: url("Inter-Variable.ttf") format("truetype"); font-weight: 100 900; }
+  :root {
+    /* Taken from Nook's app icon (AppIcon.icns): accent tile, slate tiles, near-black plate. */
+    --stage: #0B0C0F; --plate: #1A1B1F; --slate: #2D303A; --accent: #7AA2F7;
+    --stack: #F29E4C; /* Theme.stackColor family: orange is only ever a stack */
+    --text: #ECEEF3; --dim: #9AA0AE; --faint: #5B6170;
+    --wall-a: #14151A; --wall-b: #1B1D24;
+    --win: #1C1E25; --tb: #22252D; --line: #343844; --line-2: #2A2E38;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 1920px; height: 1080px; overflow: hidden; background: var(--stage); }
+  body { font-family: "InterV", sans-serif; color: var(--text); -webkit-font-smoothing: antialiased; }
+  .abs { position: absolute; }
+  .line-mask { overflow: hidden; padding: 0.06em 0 0.16em; }
+  .ch { display: inline-block; white-space: pre; will-change: transform; }
+  .word { display: inline-block; white-space: nowrap; }
+  #screen { position: absolute; overflow: hidden; }
+  #wall { position: absolute; inset: 0; background: linear-gradient(160deg, var(--wall-b), var(--wall-a) 70%); }
+  #menubar { position: absolute; left: 0; right: 0; top: 0; background: rgba(28, 30, 37, 0.92); border-bottom: 1px solid #262932; display: flex; align-items: center; padding: 0 14px; gap: 18px; font-size: 12px; color: #C9CDD6; font-variation-settings: "wght" 480; overflow: hidden; }
+  #menubar .sp { flex: 1; }
+  .win { position: absolute; border-radius: 8px; overflow: hidden; background: var(--win); transform-origin: 50% 50%; }
+  .tb { position: absolute; left: 0; right: 0; top: 0; height: 24px; background: var(--tb); border-bottom: 1px solid #191B21; }
+  .tb i { position: absolute; top: 7px; width: 10px; height: 10px; border-radius: 50%; background: #474B57; }
+  .tb span { position: absolute; left: 0; right: 0; top: 0; line-height: 24px; text-align: center; font-size: 11px; color: #8D93A1; font-variation-settings: "wght" 520; }
+  .ct { position: absolute; left: 0; right: 0; top: 24px; bottom: 0; overflow: hidden; }
+  .b { position: absolute; height: 6px; border-radius: 3px; background: var(--line); }
+  .ring { position: absolute; inset: 0; border-radius: 8px; pointer-events: none; }
+  .chip { position: absolute; height: 18px; border-radius: 5px; font-size: 10px; line-height: 18px; padding: 0 9px; font-variation-settings: "wght" 560; white-space: nowrap; }
+  .glyph { position: absolute; }
+  .glyph div { position: absolute; border-radius: 3px; }
+  .glabel { position: absolute; font-size: 17px; color: var(--dim); text-align: center; font-variation-settings: "wght" 480; }
+</style>
+</head>
+<body>
+<div id="root" class="abs" style="inset:0"></div>
+<script src="timeline.js"></script>
+<script>
+const W = 1920, H = 1080;
+const { S, cap, wins, screens, ICON, states, opens, closes, active, drag, noPeek, at } = TL;
+
+// ---------- math ----------
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+const prog = (t, a, b) => clamp((t - a) / (b - a));
+const lerp = (a, b, x) => a + (b - a) * x;
+const outExpo = (x) => (x >= 1 ? 1 : 1 - Math.pow(2, -10 * x));
+const outCubic = (x) => 1 - Math.pow(1 - x, 3);
+const outQuint = (x) => 1 - Math.pow(1 - x, 5);
+const inOutCubic = (x) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
+const inOutQuart = (x) => (x < 0.5 ? 8 * x ** 4 : 1 - Math.pow(-2 * x + 2, 4) / 2);
+const outBack = (x, s = 1.4) => 1 + (s + 1) * Math.pow(x - 1, 3) + s * Math.pow(x - 1, 2);
+function rng(seed) { let s = seed >>> 0; return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296); }
+const fvs = (w, o = 32) => `"wght" ${w.toFixed(1)}, "opsz" ${o}`;
+const hex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+const mix = (a, b, x) => { const A = hex(a), B = hex(b); return `rgb(${A.map((v, i) => Math.round(lerp(v, B[i], x))).join(",")})`; };
+const lerpRect = (a, b, x) => ({ x: lerp(a.x, b.x, x), y: lerp(a.y, b.y, x), w: lerp(a.w, b.w, x), h: lerp(a.h, b.h, x) });
+const ACCENT = "#7AA2F7", SLATE = "#2D303A", WIN = "#1C1E25";
+
+// ---------- dom ----------
+const root = document.getElementById("root");
+function el(tag, cls, parent, style) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (style) Object.assign(e.style, style);
+  (parent || root).appendChild(e);
+  return e;
+}
+
+// Kinetic text. Entrance: 0.45 s per character, 0.01 s stagger (the formula check_holds.js lints).
+// Each character rises out of a mask while Inter's weight axis sweeps from thin to its target.
+function kinetic(parent, lines, o) {
+  const box = el("div", "abs", parent, { left: (o.x ?? 0) + "px", top: o.y + "px", fontSize: o.size + "px", lineHeight: o.lh || 1.06, letterSpacing: (o.track ?? -0.028) + "em", color: o.color || "inherit", textAlign: o.align || "left" });
+  if (o.align === "center") { box.style.left = "0px"; box.style.width = W + "px"; }
+  const chars = [];
+  let idx = 0;
+  lines.forEach((ln) => {
+    const m = el("div", "line-mask", box);
+    ln.split(/(\s+)/).forEach((tok) => {
+      if (!tok) return;
+      if (/^\s+$/.test(tok)) { el("span", "ch", m).textContent = tok; return; }
+      const wd = el("span", "word", m);
+      for (const c of tok) {
+        const s = el("span", "ch", wd);
+        s.textContent = c;
+        chars.push({ s, i: idx++ });
+      }
+    });
+  });
+  const stagger = o.stagger ?? 0.01, dur = o.dur ?? 0.45;
+  function update(t) {
+    const ex = prog(t, o.t1, o.t1 + 0.22);
+    box.style.opacity = t < o.t0 ? 0 : (1 - ex).toFixed(3);
+    box.style.transform = `translateY(${(-ex * 16).toFixed(1)}px)`;
+    if (t < o.t0 - 0.05 || ex >= 1) return;
+    for (const c of chars) {
+      const t0 = o.t0 + c.i * stagger;
+      const x = prog(t, t0, t0 + dur);
+      c.s.style.transform = `translateY(${((1 - outExpo(x)) * 110).toFixed(2)}%)`;
+      c.s.style.fontVariationSettings = fvs(lerp(o.w0 ?? 110, o.w1, outCubic(prog(t, t0, t0 + dur * 1.3))), o.opsz ?? 32);
+    }
+  }
+  return { box, update };
+}
+const updaters = [];
+const K = (id, o) => { const k = kinetic(root, cap[id].text, { t0: cap[id].t0, t1: cap[id].t1, ...o }); updaters.push(k.update); return k; };
+
+// ---------- Nook's layout tree (port of Layouts.tree + Solver) ----------
+function tree(layout, ultrawide, n, main) {
+  const L = (i) => ({ leaf: i });
+  const sp = (dir, kids, w) => ({ dir, kids, w });
+  const leaves = (a, b) => Array.from({ length: b - a }, (_, i) => L(a + i));
+  const rest = (k) => Array(k).fill((1 - main) / k);
+  const eq = (k) => Array(k).fill(1 / k);
+  if (n === 1) return L(0);
+  if (layout === "grid") {
+    if (n === 2) return sp("h", leaves(0, 2), [main, 1 - main]);
+    if (n === 3) return sp("h", [L(0), sp("v", leaves(1, 3), eq(2))], [main, 1 - main]);
+    return sp("h", [sp("v", [L(0), L(3)], eq(2)), sp("v", [L(1), L(2)], eq(2))], [main, 1 - main]);
+  }
+  if (layout === "columns") return sp("h", leaves(0, n), [main, ...rest(n - 1)]);
+  if (layout === "rows") return sp("v", leaves(0, n), [main, ...rest(n - 1)]);
+  // side
+  if (n === 2) return sp("h", leaves(0, 2), [main, 1 - main]);
+  if (ultrawide) {
+    const col = n === 3 ? L(2) : sp("v", leaves(2, n), eq(n - 2));
+    return sp("h", [L(0), L(1), col], [0.75 * main, 0.75 * (1 - main), 0.25]);
+  }
+  return sp("h", [L(0), sp("v", leaves(1, n), eq(n - 1))], [main, 1 - main]);
+}
+function solve(node, r, gap, out) {
+  if (node.leaf != null) { out[node.leaf] = r; return out; }
+  const k = node.kids.length, sum = node.w.reduce((a, b) => a + b, 0);
+  const span = (node.dir === "h" ? r.w : r.h) - gap * (k - 1);
+  let pos = node.dir === "h" ? r.x : r.y;
+  node.kids.forEach((kid, i) => {
+    const s = span * node.w[i] / sum;
+    solve(kid, node.dir === "h" ? { x: pos, y: r.y, w: s, h: r.h } : { x: r.x, y: pos, w: r.w, h: s }, gap, out);
+    pos += s + gap;
+  });
+  return out;
+}
+const dragMain = (t) => lerp(drag.from, drag.to, inOutCubic(prog(t, drag.t0, drag.t1)));
+const inner = (sc) => ({ x: sc.pad, y: sc.menu + sc.pad, w: sc.w - 2 * sc.pad, h: sc.h - sc.menu - 2 * sc.pad });
+
+// Frames of every window in a state, relative to its screen. Stacks: tabs share a frame, split divides it.
+function frames(st, t) {
+  const sc = screens[st.screen];
+  const out = {};
+  if (!st.slots.length) return out;
+  const main = st.main === "drag" ? dragMain(t) : st.main;
+  const f = solve(tree(st.layout, st.screen === "ultrawide", st.slots.length, main), inner(sc), sc.gap, {});
+  st.slots.forEach((slot, i) => {
+    const ids = Array.isArray(slot) ? slot : [slot];
+    if (ids.length === 1 || st.stack !== "split") {
+      ids.forEach((id, j) => (out[id] = { ...f[i], z: i * 10 + j, slot: i }));
+    } else {
+      const top = [...ids].reverse(); // newest on top, like a terminal above its logs
+      const hh = (f[i].h - sc.gap * (top.length - 1)) / top.length;
+      top.forEach((id, j) => (out[id] = { x: f[i].x, y: f[i].y + j * (hh + sc.gap), w: f[i].w, h: hh, z: i * 10 + j, slot: i }));
+    }
+  });
+  return out;
+}
+
+// ---------- stage ----------
+const glow = el("div", "abs", root, { left: "520px", top: "60px", width: "1500px", height: "960px", background: "radial-gradient(closest-side, rgba(122,162,247,0.07), rgba(122,162,247,0) 70%)" });
+const screen = el("div", null, root, { id: "screen" });
+screen.id = "screen";
+const wall = el("div", null, screen); wall.id = "wall";
+const menubar = el("div", null, screen); menubar.id = "menubar";
+["Finder", "File", "Edit", "View", "Window"].forEach((s, i) => { const m = el("span", null, menubar); m.textContent = s; if (i === 0) m.style.fontVariationSettings = '"wght" 680'; });
+el("span", "sp", menubar);
+// Nook's status item: three panes, the fold (StatusItem.icon, filled).
+menubar.insertAdjacentHTML("beforeend", `<svg width="18" height="18" viewBox="0 0 18 18" style="flex:none"><g fill="#DDE1EA"><rect x="2.5" y="3.5" width="5.75" height="11" rx="1.2"/><rect x="9.75" y="3.5" width="5.75" height="4.75" rx="1.2"/><rect x="9.75" y="9.75" width="5.75" height="4.75" rx="1.2"/></g></svg>`);
+const bezel = el("div", "abs", root, { borderRadius: "16px", border: "1px solid #2B2E38", pointerEvents: "none" });
+
+// windows
+const winEls = {};
+function bars(ct, r, specs) { specs.forEach(([x, y, w, c, h]) => el("div", "b", ct, { left: x + "px", top: y + "px", width: w + "px", background: c || "", height: (h || 6) + "px" })); }
+function content(kind, ct, seed) {
+  const r = rng(seed), s = [];
+  if (kind === "editor") {
+    el("div", "abs", ct, { left: 0, top: 0, bottom: 0, width: "34px", background: "#191B21" });
+    let ind = 0;
+    for (let i = 0; i < 40; i++) {
+      s.push([12, 14 + i * 16, 12, "#2C303A", 4]);
+      if (r() < 0.12) { s.push([0, 0, 0]); continue; }
+      ind = Math.max(0, Math.min(3, ind + (r() < 0.3 ? 1 : r() < 0.3 ? -1 : 0)));
+      let x = 50 + ind * 18;
+      const toks = 1 + Math.floor(r() * 4);
+      for (let k = 0; k < toks; k++) {
+        const w = 18 + r() * 90;
+        s.push([x, 14 + i * 16, w, k === 0 && r() < 0.35 ? "#4E6597" : r() < 0.2 ? "#4A4F5E" : "#363A46"]);
+        x += w + 7;
+      }
+    }
+  } else if (kind === "browser") {
+    el("div", "abs", ct, { left: "22%", right: "22%", top: "8px", height: "18px", borderRadius: "6px", background: "#262932" });
+    el("div", "abs", ct, { left: "28px", right: "28px", top: "44px", height: "150px", borderRadius: "6px", background: "linear-gradient(135deg, #2A3142, #232631)" });
+    for (let i = 0; i < 18; i++) s.push([28, 214 + i * 16, 120 + r() * 420]);
+  } else if (kind === "terminal" || kind === "terminal2") {
+    ct.style.background = "#16171C";
+    for (let i = 0; i < 34; i++) {
+      const y = 12 + i * 15;
+      if (kind === "terminal" && i % 6 === 0) { s.push([14, y, 6, ACCENT, 6]); s.push([28, y, 60 + r() * 140, "#565C6C"]); }
+      else s.push([kind === "terminal2" ? 14 : 28, y, 40 + r() * 300, kind === "terminal2" && r() < 0.15 ? "#5A4A3A" : "#30333D"]);
+    }
+  } else if (kind === "notes") {
+    el("div", "abs", ct, { left: 0, top: 0, bottom: 0, width: "30%", background: "#191B21", borderRight: "1px solid #24272F" });
+    for (let i = 0; i < 12; i++) { s.push(["3%", 16 + i * 38, 70 + r() * 40, i === 1 ? "#3E4A66" : "#34384426".slice(0, 7)]); s.push(["3%", 28 + i * 38, 50 + r() * 50, "#2A2E38", 4]); }
+    s.push(["34%", 18, 180, "#4A4F5E", 10]);
+    for (let i = 0; i < 28; i++) s.push(["34%", 44 + i * 15, 120 + r() * 360]);
+  } else if (kind === "mail") {
+    for (let i = 0; i < 14; i++) {
+      const y = 10 + i * 42;
+      el("div", "abs", ct, { left: "14px", top: y + 4 + "px", width: "8px", height: "8px", borderRadius: "50%", background: i < 3 ? ACCENT : "#2C303A" });
+      s.push([32, y + 2, 80 + r() * 60, "#454A58"]);
+      s.push([32, y + 14, 160 + r() * 260]);
+      s.push([32, y + 24, 100 + r() * 200, "#2C303A", 4]);
+    }
+  }
+  s.forEach(([x, y, w, c, h]) => { if (!w) return; el("div", "b", ct, { left: typeof x === "string" ? `calc(${x} + 14px)` : x + "px", top: y + "px", width: w + "px", background: c || "", height: (h || 6) + "px" }); });
+}
+Object.entries(wins).forEach(([id, w]) => {
+  const e = el("div", "win", screen);
+  const tb = el("div", "tb", e);
+  const lights = [0, 1, 2].map((i) => el("i", null, tb, { left: 10 + i * 16 + "px" }));
+  el("span", null, tb).textContent = w.title;
+  const ct = el("div", "ct", e);
+  content(w.kind, ct, 7 + +id * 101);
+  const ring = el("div", "ring", e);
+  winEls[id] = { e, tb, ct, lights, ring };
+});
+// stack chips (tabs mode)
+const chips = el("div", "abs", screen, { height: "18px" });
+const chipA = el("div", "chip", chips, { left: "0px", background: "rgba(242,158,76,0.18)", color: "#F2B57A", border: "1px solid rgba(242,158,76,0.55)" }); chipA.textContent = "Logs";
+const chipB = el("div", "chip", chips, { left: "62px", background: "#262932", color: "#9AA0AE", border: "1px solid #30333D" }); chipB.textContent = "Editor";
+// fold lines
+const folds = opens.filter((o) => o.fold).map((o) => ({ o, e: el("div", "abs", screen, { background: ACCENT, boxShadow: "0 0 14px rgba(122,162,247,0.7)", borderRadius: "2px" }) }));
+// drag guide + cursor
+const guide = el("div", "abs", screen, { width: "2px", background: ACCENT, borderRadius: "2px" });
+const cursor = el("div", "abs", root, { width: "40px", height: "40px", zIndex: 50 });
+cursor.innerHTML = `<svg id="arrow" width="40" height="40" viewBox="0 0 40 40" style="position:absolute;left:0;top:0"><path d="M4 2 L4 28 L10.5 22 L15 32 L19.5 30 L15 20.5 L24 20.5 Z" fill="#111" stroke="#fff" stroke-width="2" stroke-linejoin="round"/></svg>
+<svg id="resize" width="40" height="40" viewBox="0 0 40 40" style="position:absolute;left:-20px;top:-20px"><path d="M8 20 L14 13 L14 17.5 L26 17.5 L26 13 L32 20 L26 27 L26 22.5 L14 22.5 L14 27 Z" fill="#111" stroke="#fff" stroke-width="2" stroke-linejoin="round"/></svg>`;
+const arrowSvg = cursor.querySelector("#arrow"), resizeSvg = cursor.querySelector("#resize");
+
+// ---------- left column: captions and the fold glyphs ----------
+const CX = 120, CY = 400, CS = 60;
+K("A", { y: 468, size: 116, align: "center", w1: 640, x: 0 });
+K("B", { x: CX, y: CY - 30, size: CS, w1: 640 });
+K("C", { x: CX, y: CY, size: CS, w1: 640 });
+K("D", { x: CX, y: CY, size: CS, w1: 640 });
+K("Daux", { x: CX, y: CY + 150, size: 28, w1: 460, color: "var(--dim)", track: -0.01, opsz: 22 });
+K("E", { x: CX, y: CY - 30, size: CS, w1: 640 });
+K("Eaux", { x: CX, y: CY + 236, size: 28, w1: 460, color: "var(--dim)", track: 0, opsz: 22 });
+K("F", { x: CX, y: CY, size: CS, w1: 640 });
+K("Faux", { x: CX, y: CY + 150, size: 28, w1: 460, color: "var(--dim)", track: -0.01, opsz: 22 });
+K("G", { x: CX, y: CY, size: 84, w1: 680 });
+K("Gaux", { x: CX, y: CY + 116, size: 28, w1: 460, color: "var(--dim)", track: -0.01, opsz: 22 });
+K("H", { y: 476, size: 128, align: "center", w1: 680, track: -0.04 });
+K("H2", { y: 638, size: 40, align: "center", w1: 520, track: -0.02 });
+K("H3", { y: 712, size: 24, align: "center", w1: 460, color: "var(--dim)", track: 0, opsz: 20 });
+K("H4", { y: 750, size: 24, align: "center", w1: 460, color: "var(--dim)", track: 0, opsz: 20 });
+
+// LayoutGlyph: a picture of a layout drawn the way its tiles fall (Theme.swift).
+function glyph(parent, x, y, layout, n, w = 72, h = 46) {
+  const g = el("div", "glyph", parent, { left: x + "px", top: y + "px", width: w + "px", height: h + "px" });
+  const f = solve(tree(layout, false, n, 0.5), { x: 0, y: 0, w, h }, 3, {});
+  const tiles = Object.keys(f).sort().map((i) => el("div", null, g, { left: f[i].x + "px", top: f[i].y + "px", width: f[i].w + "px", height: f[i].h + "px" }));
+  return { g, tiles };
+}
+// B: the README's 1, 2, 3, 4 windows strip
+const strip = el("div", "abs", root, { left: CX + "px", top: CY + 254 + "px" });
+const stripG = [1, 2, 3, 4].map((n, i) => glyph(strip, i * 96, 0, "grid", n));
+// D: the layout picker, as in Settings > Layout
+const picker = el("div", "abs", root, { left: CX + "px", top: CY + 262 + "px" });
+const pick = ["grid", "columns", "rows", "side"].map((l, i) => {
+  const box = el("div", "abs", picker, { left: i * 112 - 8 + "px", top: "-8px", width: "88px", height: "62px", borderRadius: "10px", border: "2px solid " + ACCENT });
+  const gl = glyph(picker, i * 112, 0, l, l === "grid" ? 4 : 3);
+  const lab = el("div", "glabel", picker, { left: i * 112 - 20 + "px", top: "60px", width: "112px" });
+  lab.textContent = l[0].toUpperCase() + l.slice(1);
+  return { l, box, gl, lab };
+});
+
+// ---------- end: icon plate, then the real icon ----------
+const k = ICON.size / 1024;
+const plate = el("div", "abs", root, { left: ICON.x + 100 * k + "px", top: ICON.y + 100 * k + "px", width: 824 * k + "px", height: 824 * k + "px", borderRadius: 182 * k + "px", background: "#1A1B1F", border: "2px solid #363A48", zIndex: 0 });
+const iconImg = el("img", "abs", root, { left: ICON.x + "px", top: ICON.y + "px", width: ICON.size + "px", height: ICON.size + "px", zIndex: 5 });
+iconImg.src = "icon.png";
+screen.style.zIndex = 2;
+
+// ---------- seek ----------
+function stateAt(t) { let i = 0; for (let j = 0; j < states.length; j++) if (states[j].t <= t) i = j; return i; }
+function activeAt(t) { let a = null, ta = 0; for (const [tt, id] of active) if (tt <= t) { a = id; ta = tt; } return { id: a, since: ta }; }
+
+window.seek = function (t) {
+  updaters.forEach((u) => u(t));
+
+  // screen geometry
+  const i = stateAt(t), st = states[i], pv = states[Math.max(0, i - 1)];
+  const eScr = i === 0 ? 1 : inOutQuart(prog(t, st.t, st.t + (st.dur ?? 0.55)));
+  // when the screen itself changes shape, windows ride the same curve so they stay inside it
+  const e = i === 0 ? 1 : pv.screen !== st.screen ? eScr : outQuint(prog(t, st.t, st.t + (st.dur ?? 0.55)));
+  const scA = screens[pv.screen], scB = screens[st.screen];
+  const sr = lerpRect(scA, scB, eScr);
+  const menuH = lerp(scA.menu, scB.menu, eScr);
+  const morph = prog(t, at.morph, at.morph + 0.85);
+  const mE = inOutQuart(morph);
+  const inP = prog(t, at.screenIn, at.screenIn + 0.7);
+  const vis = outCubic(inP);
+  Object.assign(screen.style, { left: sr.x + "px", top: sr.y + "px", width: sr.w + "px", height: sr.h + "px", opacity: vis.toFixed(3), borderRadius: lerp(16, 0, mE) + "px",
+    transform: `translateY(${((1 - outExpo(inP)) * 36).toFixed(1)}px) scale(${lerp(1.035, 1, outExpo(inP)).toFixed(4)})` });
+  Object.assign(bezel.style, { left: sr.x - 1 + "px", top: sr.y - 1 + "px", width: sr.w + 2 + "px", height: sr.h + 2 + "px", opacity: (vis * (1 - mE)).toFixed(3), transform: screen.style.transform });
+  wall.style.opacity = (1 - mE).toFixed(3);
+  Object.assign(menubar.style, { height: menuH + "px", opacity: (1 - mE).toFixed(3) });
+  glow.style.opacity = (vis * (1 - mE)).toFixed(3);
+
+  // windows
+  const fA = frames(pv, t), fB = frames(st, t);
+  const act = activeAt(t);
+  const npOn = outCubic(prog(t, noPeek.t0, noPeek.t0 + 0.45)) * (1 - outCubic(prog(t, noPeek.t1, noPeek.t1 + 0.4)));
+  for (const id of Object.keys(wins)) {
+    const w = winEls[id];
+    const a = fA[id], b = fB[id];
+    const op = opens.find((o) => o.id == id), cl = closes.find((c) => c.id == id && t >= c.t && t < c.t + 0.6);
+    let f, scale = 1, alpha = 1;
+    if (a && b) f = { ...lerpRect(a, b, e), z: b.z };
+    else if (b) f = b;
+    else if (a && cl) f = a;
+    else { w.e.style.display = "none"; continue; }
+    if (op && t < op.t + 0.6) {
+      const o = prog(t, op.t, op.t + 0.5);
+      scale = lerp(0.82, 1, outBack(o, 1.3)); alpha = outCubic(prog(t, op.t, op.t + 0.22));
+      if (t < op.t) { w.e.style.display = "none"; continue; }
+    }
+    if (cl) { const c = prog(t, cl.t, cl.t + 0.24); scale = lerp(1, 0.86, outCubic(c)); alpha = 1 - outCubic(c); }
+    // stacked tabs: the lower window hides behind the top one
+    const hiddenTab = st.stack === "tabs" && Array.isArray(st.slots[0]) && st.slots[0][0] == id && t > op?.t;
+    w.e.style.display = "block";
+    Object.assign(w.e.style, { left: f.x + "px", top: f.y + "px", width: f.w + "px", height: f.h + "px", zIndex: 10 + f.z, opacity: (hiddenTab && t > 17.15 ? 0 : alpha).toFixed(3),
+      transform: `scale(${scale.toFixed(4)})`, borderRadius: lerp(8, 26 * k, mE) + "px",
+      boxShadow: mE > 0 ? "none" : "0 8px 22px rgba(0,0,0,0.38), 0 0 0 1px rgba(255,255,255,0.05)" });
+    // match cut: windows become the icon's tiles
+    const slot0 = st.slots[0] == id;
+    w.e.style.background = mE > 0 ? mix(WIN, slot0 ? ACCENT : SLATE, mE) : "";
+    w.tb.style.opacity = w.ct.style.opacity = (1 - outCubic(prog(t, at.morph, at.morph + 0.4))).toFixed(3);
+    // active border (drawn in the gap, never over content) and live traffic lights
+    const isAct = act.id == id;
+    const ra = isAct ? outCubic(prog(t, act.since, act.since + 0.25)) : 0;
+    w.ring.style.boxShadow = ra > 0 ? `inset 0 0 0 2px rgba(122,162,247,${(ra * (1 - npOn * 0.0)).toFixed(3)})` : "none";
+    ["#FF5F57", "#FEBC2E", "#28C840"].forEach((c, j) => (w.lights[j].style.background = isAct ? c : "#474B57"));
+    // no peek: everything but the window you're in dims and blurs
+    const np = id == noPeek.active ? 0 : npOn;
+    w.e.style.filter = np > 0.001 ? `blur(${(np * 7).toFixed(2)}px) brightness(${(1 - np * 0.6).toFixed(3)})` : "none";
+  }
+
+  // stack chips: visible while the stack is in tabs mode
+  const s0 = fB[6];
+  const chipOn = s0 && st.stack === "tabs" ? outCubic(prog(t, 17.0, 17.3)) : st.stack === "split" && t < 18.45 && fA[6] ? 1 - prog(t, 18.2, 18.4) : 0;
+  if (s0 && chipOn > 0) {
+    const fr = st.stack === "tabs" ? s0 : fA[6];
+    Object.assign(chips.style, { display: "block", left: fr.x + 60 + "px", top: fr.y + 3 + "px", opacity: chipOn.toFixed(3), zIndex: 60, transform: `translateY(${((1 - chipOn) * -6).toFixed(1)}px)` });
+  } else chips.style.display = "none";
+
+  // fold lines: the split, drawn where the next window will land
+  const sc = screens.standard, ia = inner(sc);
+  for (const { o, e: fe } of folds) {
+    const g = outExpo(prog(t, o.t - 0.42, o.t - 0.1)), out = 1 - prog(t, o.t + 0.02, o.t + 0.32);
+    if (g <= 0 || out <= 0) { fe.style.display = "none"; continue; }
+    const [x0, y0, x1, y1] = o.fold;
+    const vert = x0 === x1;
+    const L = vert ? (y1 - y0) * ia.h : (x1 - x0) * ia.w;
+    const cxp = ia.x + (x0 + x1) / 2 * ia.w, cyp = ia.y + (y0 + y1) / 2 * ia.h;
+    Object.assign(fe.style, { display: "block", zIndex: 70, opacity: out.toFixed(3),
+      left: (vert ? cxp - 1.5 : cxp - (L * g) / 2) + "px", top: (vert ? cyp - (L * g) / 2 : cyp - 1.5) + "px",
+      width: (vert ? 3 : L * g) + "px", height: (vert ? L * g : 3) + "px" });
+  }
+
+  // edge drag
+  const m = dragMain(t);
+  const lineX = ia.x + (ia.w - sc.gap) * m + sc.gap / 2;
+  const lineY = ia.y + ia.h * 0.58;
+  const curIn = outExpo(prog(t, drag.show, drag.press - 0.05));
+  const curOut = 1 - prog(t, drag.hide - 0.2, drag.hide);
+  if (t >= drag.show && t < drag.hide) {
+    const ox = sr.x + lineX + (1 - curIn) * 180, oy = sr.y + lineY + (1 - curIn) * 120;
+    const pressed = t >= drag.press && t < drag.release;
+    Object.assign(cursor.style, { display: "block", left: ox + "px", top: oy + "px", opacity: curOut.toFixed(3), transform: `scale(${pressed ? 0.92 : 1})` });
+    const rs = t >= drag.press - 0.12 && t < drag.release + 0.25;
+    arrowSvg.style.display = rs ? "none" : "block"; resizeSvg.style.display = rs ? "block" : "none";
+    const gOn = outCubic(prog(t, drag.press, drag.press + 0.15)) * (1 - prog(t, drag.release, drag.release + 0.3));
+    Object.assign(guide.style, { display: gOn > 0 ? "block" : "none", left: lineX - 1 + "px", top: ia.y + "px", height: ia.h + "px", opacity: gOn.toFixed(3), zIndex: 70 });
+  } else { cursor.style.display = "none"; guide.style.display = "none"; }
+
+  // left column glyphs
+  const nNow = st.slots.length;
+  const stripOn = outCubic(prog(t, 3.5, 3.9)) * (1 - prog(t, 8.75, 8.97));
+  strip.style.opacity = stripOn.toFixed(3);
+  strip.style.transform = `translateY(${((1 - outCubic(prog(t, 3.5, 3.9))) * 14).toFixed(1)}px)`;
+  stripG.forEach((gl, j) => {
+    const lit = j + 1 === nNow && t >= 2.9;
+    gl.tiles.forEach((tt, q) => (tt.style.background = lit ? ACCENT : SLATE, tt.style.opacity = lit && q > 0 ? 0.55 : 1));
+    gl.g.style.transform = `scale(${lit ? 1.08 : 1})`;
+  });
+  const pickOn = outCubic(prog(t, 12.2, 12.6)) * (1 - prog(t, 15.9, 16.12));
+  picker.style.opacity = pickOn.toFixed(3);
+  picker.style.transform = `translateY(${((1 - outCubic(prog(t, 12.2, 12.6))) * 14).toFixed(1)}px)`;
+  const lay = t >= 12.6 ? st.layout : "grid";
+  pick.forEach((p) => {
+    const sel = p.l === lay;
+    p.box.style.opacity = sel ? 1 : 0;
+    p.gl.tiles.forEach((tt, q) => (tt.style.background = sel ? ACCENT : SLATE, tt.style.opacity = sel && q > 0 ? 0.55 : 1));
+    p.lab.style.color = sel ? "var(--text)" : "var(--dim)";
+  });
+
+  // icon
+  const pb = outBack(prog(t, at.iconBg, at.iconBg + 0.45), 1.2);
+  plate.style.opacity = prog(t, at.iconBg, at.iconBg + 0.2).toFixed(3);
+  plate.style.transform = `scale(${lerp(0.7, 1, pb).toFixed(4)})`;
+  const ip = prog(t, at.iconPng, at.iconPng + 0.35);
+  iconImg.style.opacity = ip.toFixed(3);
+  screen.style.visibility = plate.style.visibility = ip >= 1 ? "hidden" : "visible";
+};
+
+window.ready = (async () => {
+  await document.fonts.load('60px "InterV"');
+  await document.fonts.ready;
+  await new Promise((r) => (iconImg.complete ? r() : (iconImg.onload = r)));
+  seek(0);
+  return true;
+})();
+window.ready.then(() => {
+  const q = new URLSearchParams(location.search).get("t");
+  if (q != null) seek(+q);
+});
+</script>
+</body>
+</html>

@@ -48,6 +48,7 @@ If Nook stays at "Needs Accessibility access" after you've switched it on, an ol
 | **Focus mode** | One window fills the screen; the others stay put underneath. |
 | **No peek** | Dims and blurs everything except the window you're in. |
 | **Clean Space** | The active window on a plain background, for sharing or presenting. |
+| **Horizontal window browser** | Hold ⌃⌥⇧ and swipe sideways once, or press ⌃⌥S then →. Scroll sideways over the previews or use ← → to browse. The strip snaps to the nearest window and respects Reduce Motion. Type to filter, ↓ to show just the selected app, ↑ for all apps. Click or press Return to focus, Esc to cancel. With a custom prefix, add ⇧ (⌘ for ⌃⇧). |
 | **Window search** | ⌃⌥S, type a few letters of an app or window title, press Return. Finds minimized windows and hidden apps too. Titles are read only while it's open. |
 | **Tab View and overview** | ⌥⇥ shows every window, screen by screen, where it sits. Arrows move between them spatially. ⌃⌥⇧O opens the same view without holding a key, until you pick a window or press Esc. |
 | **Quick actions** | Rest on the grip above the active window for Primary, Focus, Next screen and Float. Stacks show chips you can click, scroll, close or drag to another tile. |
@@ -152,4 +153,6 @@ Private APIs: `_AXUIElementGetWindow` (AX element → window ID), `CGSManagedDis
 
 ## Privacy
 
-Nook reads window positions, sizes and owning apps, and moves and resizes windows. It reads titles only to match Always-float rules and to label Tab View, and never stores them. It takes no screenshots, makes no network requests, and keeps everything in its preferences on this Mac.
+Nook reads window positions, sizes and owning apps, and moves and resizes windows. It reads titles for matching rules, search and window labels and never stores them.
+
+Choose **Enable live previews** in the horizontal browser to grant optional Screen Recording access. If macOS requests a restart, reopen Nook. With access, Nook uses ScreenCaptureKit for visible window cards while browsing. Frames stay in memory and are never saved or sent anywhere. Hidden, minimized and unavailable windows use app icons. Without access, all cards use icons.

@@ -391,18 +391,21 @@ extension Engine {
 // MARK: - Mouse helpers for SwiftUI
 
 private struct MouseCatcher: NSViewRepresentable {
+    var threshold: CGFloat = 12
     var onScroll: ((CGFloat) -> Void)?
     var onMiddle: (() -> Void)?
 
     final class V: NSView {
         var onScroll: ((CGFloat) -> Void)?
         var onMiddle: (() -> Void)?
+        var threshold: CGFloat = 12
         private var accumulated: CGFloat = 0
 
         override func scrollWheel(with e: NSEvent) {
             guard let onScroll else { return super.scrollWheel(with: e) }
+            if e.phase == .began { accumulated = 0 }
             accumulated += e.scrollingDeltaX + e.scrollingDeltaY
-            if abs(accumulated) > 12 {
+            if abs(accumulated) > threshold {
                 onScroll(accumulated)
                 accumulated = 0
             }
@@ -425,14 +428,15 @@ private struct MouseCatcher: NSViewRepresentable {
     func makeNSView(context: Context) -> V { V() }
 
     func updateNSView(_ v: V, context: Context) {
+        v.threshold = threshold
         v.onScroll = onScroll
         v.onMiddle = onMiddle
     }
 }
 
 extension View {
-    func onScrollWheel(_ action: @escaping (CGFloat) -> Void) -> some View {
-        overlay(MouseCatcher(onScroll: action))
+    func onScrollWheel(threshold: CGFloat = 12, _ action: @escaping (CGFloat) -> Void) -> some View {
+        overlay(MouseCatcher(threshold: threshold, onScroll: action))
     }
 
     func onMiddleClick(_ action: @escaping () -> Void) -> some View {

@@ -17,6 +17,10 @@ final class Swipe {
 
     static let threshold: CGFloat = 60
 
+    static func browseFlags(_ prefix: ShortcutPrefix) -> NSEvent.ModifierFlags {
+        WindowBar.prefixFlags(prefix).union(prefix == .controlShift ? .command : .shift)
+    }
+
     func apply(_ on: Bool) {
         on ? start() : stop()
     }
@@ -59,7 +63,8 @@ final class Swipe {
         let flags = NSEvent.ModifierFlags(rawValue: UInt(e.flags.rawValue)).intersection([.control, .option, .command, .shift])
         let phase = e.getIntegerValueField(.scrollWheelEventScrollPhase)
         let momentum = e.getIntegerValueField(.scrollWheelEventMomentumPhase)
-        guard flags == want else {
+        let browse = flags == Self.browseFlags(Preferences.shared.prefix)
+        guard flags == want || browse else {
             travel = .zero
             fired = false
             return true
@@ -84,7 +89,16 @@ final class Swipe {
             } else {
                 dir = fingers.height < 0 ? .up : .down
             }
-            Engine.shared.run(.focus(dir), from: .mouse)
+            if browse {
+                if abs(fingers.width) >= abs(fingers.height) {
+                    // Keep Accessibility queries out of the event tap.
+                    DispatchQueue.main.async {
+                        SearchPanel.shared.browse(by: fingers.width < 0 ? 1 : -1)
+                    }
+                }
+            } else {
+                Engine.shared.run(.focus(dir), from: .mouse)
+            }
         }
         if phase == 4 || phase == 8 { // ended, cancelled
             travel = .zero

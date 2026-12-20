@@ -402,7 +402,7 @@ struct ShortcutsPane: View {
                 Toggle("Move the pointer with keyboard focus", isOn: $prefs.mouseFollowsFocus)
                 Toggle(isOn: $prefs.swipeToFocus) {
                     Text("Swipe to move between windows")
-                    Text("Hold \(prefs.prefix.title) and swipe with two fingers. Without the keys, apps scroll as usual.")
+                    Text("Hold \(prefs.prefix.title) and swipe with two fingers. Add \(prefs.prefix == .controlShift ? "⌘" : "⇧") and swipe sideways to browse all windows.")
                 }
             }
             let catalog = Hotkeys.catalog(prefix: prefs.prefix, tabView: prefs.tabViewEnabled)

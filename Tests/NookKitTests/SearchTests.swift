@@ -1,7 +1,28 @@
+import CoreGraphics
 import Testing
 @testable import NookKit
 
 @Suite struct Search {
+    @Test func livePreviewsFitWithoutUpscaling() {
+        #expect(WindowSearch.previewSize(.zero, pixelScale: 2) == nil)
+        #expect(WindowSearch.previewSize(CGSize(width: 1920, height: 1080), pixelScale: 2) == CGSize(width: 720, height: 405))
+        #expect(WindowSearch.previewSize(CGSize(width: 600, height: 1200), pixelScale: 1) == CGSize(width: 220, height: 440))
+        #expect(WindowSearch.previewSize(CGSize(width: 120, height: 80), pixelScale: 2) == CGSize(width: 240, height: 160))
+    }
+
+    @Test func browsingReachesEveryMatch() {
+        for count in [0, 1, 8, 9, 50] {
+            for capacity in [1, 5, 8] {
+                for selected in 0..<max(1, count) {
+                    let range = WindowSearch.visibleRange(count: count, selected: selected, capacity: capacity)
+                    #expect(range.count == min(count, capacity))
+                    #expect(range.lowerBound >= 0 && range.upperBound <= count)
+                    #expect(count == 0 || range.contains(selected))
+                }
+            }
+        }
+    }
+
     @Test func emptyQueryMatchesEverything() {
         #expect(WindowSearch.score("", in: ["Safari", "Docs"]) != nil)
     }

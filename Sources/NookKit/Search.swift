@@ -1,6 +1,23 @@
+import CoreGraphics
+
 /// Type-a-few-letters matching for window search: the query's letters must
 /// appear in order in one of an item's fields (app name, title).
 public enum WindowSearch {
+    /// Fit a live thumbnail into the largest card at Retina resolution.
+    public static func previewSize(_ size: CGSize, pixelScale: CGFloat) -> CGSize? {
+        guard size.width > 0, size.height > 0, size.width.isFinite, size.height.isFinite,
+              pixelScale.isFinite, pixelScale > 0 else { return nil }
+        let scale = min(720 / size.width, 440 / size.height, pixelScale)
+        return CGSize(width: max(2, (size.width * scale).rounded()), height: max(2, (size.height * scale).rounded()))
+    }
+
+    /// Keep the selection centered until the first or last page is reached.
+    public static func visibleRange(count: Int, selected: Int, capacity: Int) -> Range<Int> {
+        let size = min(count, capacity)
+        let start = min(max(0, selected - size / 2), count - size)
+        return start..<(start + size)
+    }
+
     /// Higher is better; nil when nothing matches. An empty query matches everything with 0.
     public static func score(_ query: String, in fields: [String]) -> Int? {
         let q = Array(query.lowercased().filter { !$0.isWhitespace })
